@@ -32,3 +32,17 @@ main{min-height:75vh}.shell{width:min(1180px,calc(100% - 2rem));margin:0 auto;pa
 .audio-btn.speaking{background:var(--accent2);color:#fff;border-color:var(--accent2);animation:audio-pulse .8s ease-in-out infinite alternate}
 @keyframes audio-pulse{to{box-shadow:0 0 0 5px color-mix(in srgb,var(--accent2) 22%,transparent)}}
 .self-check{margin-left:.5rem;border:1px solid var(--accent2);background:var(--soft);color:var(--accent2);border-radius:8px;padding:.3rem .6rem;cursor:pointer;font-weight:700}
+
+/* Five-word recall groups; reserved meaning space prevents scroll jumps. */
+.word-group{margin:1.8rem 0 2.4rem;padding-top:.3rem;scroll-margin-top:90px}
+.group-heading{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin-bottom:.8rem;border-bottom:2px solid var(--line);padding-bottom:.6rem}
+.group-heading h2{font-size:1.15rem;margin:0}.group-heading small{color:var(--muted);font-size:.85rem;margin-left:.5rem;font-weight:400}
+.group-toggle{font-size:.8rem;padding:.4rem .65rem}.recall-tip{font-size:.9rem;color:var(--muted)}
+.word-title{min-width:0}.word-title h3{overflow-wrap:anywhere}.word-number{font:600 .85rem system-ui,sans-serif;color:var(--muted)}
+.word-recall{border:0;background:none;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:.2em}
+.word-recall:hover{text-decoration-color:var(--accent2)}.word-recall:focus-visible{outline:2px solid var(--accent2);outline-offset:5px;border-radius:3px}
+.meaning-slot{position:relative;min-height:1.7em}.meaning-placeholder{display:none;position:absolute;left:0;top:0;color:var(--muted);font-size:.88rem}
+.meaning-hidden .core,.meaning-hidden details{visibility:hidden}.meaning-hidden .meaning-placeholder{display:block}
+.word-actions{flex-shrink:0}.word-grid>.word-card:last-child:nth-child(odd){grid-column:1/-1}
+@media(max-width:520px){.word-top{gap:.5rem}.word-title h3{font-size:1.25rem}.word-actions{gap:.2rem}.word-actions .round-btn{width:30px;height:32px}.group-heading{align-items:flex-start}.group-toggle{max-width:11em}}
+@media print{.group-toggle,.recall-tip,.meaning-placeholder{display:none!important}.meaning-hidden .core,.meaning-hidden details{visibility:visible}.word-recall{text-decoration:none}.word-group{break-before:auto}.group-heading{break-after:avoid}}

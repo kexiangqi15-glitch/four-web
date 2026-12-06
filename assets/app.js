@@ -1,8 +1,9 @@
-const DATA_URL = 'data/vocabulary.json?v=20260930-2';
+const DATA_URL = 'data/vocabulary.json?v=20261206';
 const STORAGE_KEY = 'cet4_125_handbook_v1';
 const app = document.querySelector('#app');
 let book;
 let state = loadState();
+const hiddenMeanings = new Set();
 
 function loadState(){
   try{return {...{mastered:[],favorites:[],completed:[],scores:{},theme:'light'},...JSON.parse(localStorage.getItem(STORAGE_KEY)||'{}')}}
@@ -49,8 +50,36 @@ document.addEventListener('click',e=>{
   const speaker=e.target.closest('[data-speak]'); if(speaker){speakWord(speaker.dataset.speak,speaker);return}
   const m=e.target.closest('[data-master]'); if(m){toggleList('mastered',Number(m.dataset.master));updateWordState(Number(m.dataset.master));return}
   const f=e.target.closest('[data-favorite]'); if(f){toggleList('favorites',Number(f.dataset.favorite));updateWordState(Number(f.dataset.favorite));return}
+  const recall=e.target.closest('[data-recall]');if(recall){
+    const id=Number(recall.dataset.recall);
+    setMeaningHidden(id,!hiddenMeanings.has(id));return;
+  }
+  const groupToggle=e.target.closest('[data-toggle-group]');if(groupToggle){
+    const cards=[...groupToggle.closest('.word-group').querySelectorAll('[data-word-id]')];
+    const hide=cards.some(card=>!hiddenMeanings.has(Number(card.dataset.wordId)));
+    cards.forEach(card=>setMeaningHidden(Number(card.dataset.wordId),hide));
+  }
 });
 function toggleList(key,id){state[key]=state[key].includes(id)?state[key].filter(x=>x!==id):[...state[key],id];saveState()}
+
+function setMeaningHidden(id,hide){
+  if(hide)hiddenMeanings.add(id);else hiddenMeanings.delete(id);
+  document.querySelectorAll(`[data-word-id="${id}"]`).forEach(card=>{
+    card.classList.toggle('meaning-hidden',hide);
+    const button=card.querySelector('[data-recall]');
+    button.setAttribute('aria-expanded',String(!hide));
+    button.title=hide?'点击显示中文释义':'点击隐藏中文释义';
+  });
+}
+
+function wordGroups(words,englishOnly=false){
+  const groups=[];
+  for(let start=0;start<words.length;start+=5){
+    const chunk=words.slice(start,start+5),group=groups.length+1;
+    groups.push(`<section class="word-group" aria-label="第${group}组"><div class="group-heading"><h2>第 ${group} 组 <small>${start+1}–${start+chunk.length}</small></h2><button type="button" class="ghost group-toggle" data-toggle-group>显示 / 隐藏本组中文</button></div><div class="word-grid">${chunk.map(w=>wordCard(w,false,englishOnly)).join('')}</div></section>`);
+  }
+  return groups.join('');
+}
 
 function updateWordState(id){
   const mastered=state.mastered.includes(id),favorite=state.favorites.includes(id);
@@ -119,7 +148,7 @@ function renderHome(){
   <section><div class="section-head"><div><h2>六卷教材</h2><p>每卷10个Unit、300词</p></div></div><div class="volume-grid">${volumes}</div></section>
   <section><div class="section-head"><div><h2>60天路线</h2><p>绿色表示已完成</p></div></div><div class="unit-grid">${units}</div></section>
   <section><div class="section-head"><div><h2>综合复习与测试</h2><p>每7天复习，每14天测试</p></div><button class="secondary" data-route="test-60">第60天结业测试</button></div><div class="milestone-grid">${milestones}</div></section>`);
-  document.querySelector('#posFilter').insertAdjacentHTML('beforeend','<option>conj.</option>');
+  document.querySelector('#posFilter').insertAdjacentHTML('beforeend','<option>conj.</option><option>num.</option>');
   setupSearch();
 }
 
@@ -137,14 +166,20 @@ function setupSearch(){
   }));
 }
 
-function wordCard(w,compact=false){
+function wordCard(w,compact=false,englishOnly=false){
   const mastered=state.mastered.includes(w.id),fav=state.favorites.includes(w.id);
-  return `<article class="word-card ${mastered?'mastered':''}" id="word-${w.id}"><div class="word-top"><div class="word-title"><h3>${esc(w.word)}</h3><div class="ipa">${esc(w.ipa)} · ${esc(w.pos)}</div></div><div class="word-actions"><button class="round-btn audio-btn" data-speak="${esc(w.word)}" title="播放美式发音" aria-label="播放 ${esc(w.word)} 的美式发音">🔊</button><button class="round-btn ${fav?'active':''}" data-favorite="${w.id}" title="${fav?'取消收藏':'收藏'}" aria-pressed="${fav}">${fav?'★':'☆'}</button><button class="round-btn ${mastered?'active':''}" data-master="${w.id}" title="${mastered?'取消掌握':'标为掌握'}" aria-pressed="${mastered}">${mastered?'✓':'○'}</button></div></div><div class="badges"><span class="badge">${esc(w.category)}</span><span class="badge">难度 ${w.difficulty}</span></div><div class="core">${esc(arr(w.meanings).length?w.meanings.join('；'):w.core)}</div>${compact?`<p><button class="ghost" data-unit="${Math.ceil(w.id/30)}">查看所在Unit</button></p>`:`<details><summary>展开四级重点与用法</summary><div class="detail-list"><div class="detail-row"><b>四级重点</b>${esc(w.focus)}</div><div class="detail-row"><b>常见搭配</b>${pairs(w.collocations,'暂无可靠高频搭配')}</div><div class="detail-row"><b>固定短语</b>${pairs(w.fixedPhrases,'无常用固定短语，重点记搭配')}</div><div class="detail-row"><b>高频近义词</b>${pairs(w.synonyms,'无常用直接近义词')}</div><div class="detail-row"><b>高频反义词</b>${pairs(w.antonyms,'无常用对应反义词')}</div><div class="example"><b>长难句例句</b><p>${esc(w.example.en)}</p><p>${esc(w.example.zh)}</p></div><div class="memory"><b>记忆</b> ${esc(w.memory)}</div></div></details>`}</article>`
+  const hidden=hiddenMeanings.has(w.id),number=(w.id-1)%30+1;
+  return `<article class="word-card ${mastered?'mastered':''} ${hidden?'meaning-hidden':''}" id="word-${w.id}" data-word-id="${w.id}">
+  <div class="word-top"><div class="word-title"><h3><span class="word-number">${number}.</span> <button type="button" class="word-recall" data-recall="${w.id}" aria-controls="meaning-${w.id}" aria-expanded="${!hidden}" title="点击${hidden?'显示':'隐藏'}中文释义" lang="en">${esc(w.word)}</button></h3>${englishOnly?'':`<div class="ipa">${esc(w.ipa)} · ${esc(w.pos)}</div>`}</div>
+  <div class="word-actions"><button class="round-btn audio-btn" data-speak="${esc(w.word)}" title="播放美式发音" aria-label="播放 ${esc(w.word)} 的美式发音">🔊</button><button class="round-btn ${fav?'active':''}" data-favorite="${w.id}" title="${fav?'取消收藏':'收藏'}" aria-pressed="${fav}">${fav?'★':'☆'}</button><button class="round-btn ${mastered?'active':''}" data-master="${w.id}" title="${mastered?'取消掌握':'标为掌握'}" aria-pressed="${mastered}">${mastered?'✓':'○'}</button></div></div>
+  ${englishOnly?'':`<div class="badges"><span class="badge">${esc(w.category)}</span><span class="badge">难度 ${w.difficulty}</span></div>`}
+  <div class="meaning-slot"><div class="core" id="meaning-${w.id}">${esc(arr(w.meanings).length?w.meanings.join('；'):w.core)}</div><span class="meaning-placeholder" aria-hidden="true">点击单词查看中文</span></div>
+  ${englishOnly?'':compact?`<p><button class="ghost" data-unit="${Math.ceil(w.id/30)}">查看所在Unit</button></p>`:`<details><summary>展开四级重点与用法</summary><div class="detail-list"><div class="detail-row"><b>四级重点</b>${esc(w.focus)}</div><div class="detail-row"><b>常见搭配</b>${pairs(w.collocations,'暂无可靠高频搭配')}</div><div class="detail-row"><b>固定短语</b>${pairs(w.fixedPhrases,'无常用固定短语，重点记搭配')}</div><div class="detail-row"><b>高频近义词</b>${pairs(w.synonyms,'无常用直接近义词')}</div><div class="detail-row"><b>高频反义词</b>${pairs(w.antonyms,'无常用对应反义词')}</div><div class="example"><b>长难句例句</b><p>${esc(w.example.en)}</p><p>${esc(w.example.zh)}</p></div><div class="memory"><b>记忆</b> ${esc(w.memory)}</div></div></details>`}</article>`
 }
 
 function renderUnit(id){
   const u=unitById(id); if(!u)return renderHome();
-  shell(`<div class="page-head"><div><div class="eyebrow">第 ${Math.ceil(id/10)} 卷 · Day ${id}</div><h1>Unit ${id}</h1><p>30词 · 难度 ${u.difficulty}/5 · 已掌握 <span data-master-count>${u.words.filter(w=>state.mastered.includes(w.id)).length}</span>/30</p></div><div class="page-tools"><button class="ghost" data-route="home">首页</button><button class="secondary" data-route="quiz-${id}">今日在线练习</button><button class="primary" id="completeUnit">${state.completed.includes(id)?'已完成 ✓':'完成本Unit'}</button></div></div><div class="word-grid">${u.words.map(w=>wordCard(w)).join('')}</div><div class="pager"><button class="ghost" ${id===1?'disabled':''} data-unit="${Math.max(1,id-1)}">← 上一Unit</button><button class="ghost" ${id===60?'disabled':''} data-unit="${Math.min(60,id+1)}">下一Unit →</button></div>`);
+  shell(`<div class="page-head"><div><div class="eyebrow">第 ${Math.ceil(id/10)} 卷 · Day ${id}</div><h1>Unit ${id}</h1><p>30词 · 6组，每组5词 · 已掌握 <span data-master-count>${u.words.filter(w=>state.mastered.includes(w.id)).length}</span>/30</p><p class="recall-tip">点击英文隐藏中文，再点一次显示。</p></div><div class="page-tools"><button class="ghost" data-route="home">首页</button><button class="secondary" data-route="quiz-${id}">今日在线练习</button><button class="primary" id="completeUnit">${state.completed.includes(id)?'已完成 ✓':'完成本Unit'}</button></div></div>${wordGroups(u.words)}<div class="pager"><button class="ghost" ${id===1?'disabled':''} data-unit="${Math.max(1,id-1)}">← 上一Unit</button><button class="ghost" ${id===60?'disabled':''} data-unit="${Math.min(60,id+1)}">下一Unit →</button></div>`);
   document.querySelector('#completeUnit').addEventListener('click',()=>{toggleList('completed',id);renderUnit(id)});
   const englishButton=document.createElement('button');
   englishButton.className='ghost';englishButton.dataset.route=`words-${id}`;englishButton.textContent='纯英文回忆';
@@ -153,9 +188,10 @@ function renderUnit(id){
 
 function renderEnglishUnit(id){
   const u=unitById(id);if(!u)return renderHome();
-  shell(`<div class="page-head"><div><div class="eyebrow">English only · Day ${id}</div><h1>Unit ${id}</h1><p>看英文，在心里回忆中文意思，无需拼写。</p></div><div class="page-tools"><label>切换单元 <select id="englishUnitSelect" aria-label="切换纯英文单元">${book.units.map(unit=>`<option value="${unit.id}" ${unit.id===id?'selected':''}>Unit ${unit.id}</option>`).join('')}</select></label><button class="ghost" data-route="unit-${id}">对照词义</button><button class="secondary" id="shuffleEnglish">打乱顺序</button></div></div><div id="englishWords" class="word-grid"></div><div class="pager"><button class="ghost" ${id===1?'disabled':''} data-route="words-${id-1}">← 上一Unit</button><button class="ghost" data-route="home">首页</button><button class="ghost" ${id===60?'disabled':''} data-route="words-${id+1}">下一Unit →</button></div>`);
+  u.words.forEach(w=>hiddenMeanings.add(w.id));
+  shell(`<div class="page-head"><div><div class="eyebrow">English only · Day ${id}</div><h1>Unit ${id}</h1><p>每组5词；点击英文显示中文，再点一次隐藏。序号对应本单元原始顺序。</p></div><div class="page-tools"><label>切换单元 <select id="englishUnitSelect" aria-label="切换纯英文单元">${book.units.map(unit=>`<option value="${unit.id}" ${unit.id===id?'selected':''}>Unit ${unit.id}</option>`).join('')}</select></label><button class="ghost" data-route="unit-${id}">对照词义</button><button class="secondary" id="shuffleEnglish">打乱顺序</button></div></div><div id="englishWords"></div><div class="pager"><button class="ghost" ${id===1?'disabled':''} data-route="words-${id-1}">← 上一Unit</button><button class="ghost" data-route="home">首页</button><button class="ghost" ${id===60?'disabled':''} data-route="words-${id+1}">下一Unit →</button></div>`);
   let words=[...u.words];
-  const draw=()=>{document.querySelector('#englishWords').innerHTML=words.map(w=>`<article class="word-card"><div class="word-top"><div class="word-title"><h3 lang="en">${esc(w.word)}</h3></div><button class="round-btn audio-btn" data-speak="${esc(w.word)}" title="播放美式发音" aria-label="播放 ${esc(w.word)} 的美式发音">🔊</button></div></article>`).join('')};
+  const draw=()=>{document.querySelector('#englishWords').innerHTML=wordGroups(words,true)};
   draw();
   document.querySelector('#englishUnitSelect').addEventListener('change',e=>route(`words-${e.target.value}`));
   document.querySelector('#shuffleEnglish').addEventListener('click',()=>{
